@@ -20,7 +20,7 @@ Work in this order, and stop at the step that answers the user.
 1. **Read first.** Call `get_status`. Note `latest_transaction_id`; it is your cursor. Check `inspected_hosts`: Lens captures and decrypts only those hosts, and everything else passes through unread. If the host you need is missing, add it with `inspect_host` (Control) before reproducing.
 2. **Reproduce.** Ask the user to trigger the behavior, or trigger it yourself only if they asked you to.
 3. **Wait for new traffic.** Call `wait_for_transactions` with `after` set to the cursor and a `filter` (for example `host~api.example.com status>=400`). It returns as soon as matching traffic finishes. For a large capture, start with `summarize_traffic`.
-4. **Inspect.** Call `get_transaction` on the rows that matter. Use `list_transactions` with `contains` to search headers and bodies.
+4. **Inspect.** Call `get_transaction` on the rows that matter. Use `list_transactions` with `contains` to search the URL, headers and bodies at once, or a `filter` condition to say where: `resp-body~error_code`, `req-header:authorization`, `resp-header!:set-cookie` (no such header), `body=~"order \\d+"` (a regular expression; inside quotes write a backslash twice). Header and body conditions work in every tool that takes `filter`. A regular expression that runs past its time limit leaves rows out though they may match: the result's `unchecked` lists them, and a simpler pattern may finish.
 5. **Change only what the task needs** (Control). Make one rule for one situation.
 6. **Verify by reading again.** Check `list_rules`, reproduce, and read the new traffic. A rule is not working until the new capture shows it (`applied_rules`).
 7. **Clean up.** Switch off or delete the rules you created unless the user wants to keep them.
@@ -30,6 +30,7 @@ Work in this order, and stop at the step that answers the user.
 - Rules you create land in the **Agent changes** folder. Do not move them out of it; the user can switch the whole folder off at once.
 - Rules apply to all traffic through Lens, not just your test. Match as narrowly as you can: host and path, and method when it matters.
 - To mock a response, prefer `create_map_local_from_transaction` on a real capture, then change only the status, headers or body you need.
+- To fail or change only the first requests (a retry, a token refresh), give the Map Local rule a `match_limit`: it answers that many requests, then the next matching rule or the real server does. Several limited rules on one request answer in list order. `list_rules` shows `matches_left`; a replay that applies rules uses up a match too. A used-up rule stays in the list, so still delete it when you are done.
 - Breakpoints you create pause real traffic. Resolve paused items with `resolve_breakpoint` promptly: an item paused by your rule is forwarded unchanged after 60 seconds, and the app waiting on it hangs until then.
 - In a shared Space where the user can only view, Control tools are refused. Report it; do not retry.
 - To hand rules to someone or keep a set for later, `export_rules` returns a `.lensrules` file and `import_rules` adds one (full tool set). Imports arrive in a new folder that is switched off; turn it on only when the user wants them live.
