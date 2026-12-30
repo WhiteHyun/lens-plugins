@@ -31,14 +31,26 @@ Work in this order, and stop at the step that answers the user.
 - Rules apply to all traffic through Lens, not just your test. Match as narrowly as you can: host and path, and method when it matters.
 - To mock a response, prefer `create_map_local_from_transaction` on a real capture, then change only the status, headers or body you need.
 - To fail or change only the first requests (a retry, a token refresh), give the Map Local rule a `match_limit`: it answers that many requests, then the next matching rule or the real server does. Several limited rules on one request answer in list order. `list_rules` shows `matches_left`; a replay that applies rules uses up a match too. A used-up rule stays in the list, so still delete it when you are done.
+- To run one app on several simulators at once with a different answer on each, give each simulator its own rule. See "Several simulators at once" below.
 - Breakpoints you create pause real traffic. Resolve paused items with `resolve_breakpoint` promptly: an item paused by your rule is forwarded unchanged after 60 seconds, and the app waiting on it hangs until then.
 - In a shared Space where the user can only view, Control tools are refused. Report it; do not retry.
 - To hand rules to someone or keep a set for later, `export_rules` returns a `.lensrules` file and `import_rules` adds one (full tool set). Imports arrive in a new folder that is switched off; turn it on only when the user wants them live.
 
+## Several simulators at once
+
+Every simulator reaches Lens through the same proxy, and Lens tells them apart by the process that sent the request.
+
+- `get_status` lists the running simulators, and the phones and computers that sent traffic, in `devices`. Use a `device` value from there, or a simulator's name when only one has it. An error that lists several candidates means the name fits more than one: pass the UDID.
+- `create_rule`, `create_map_local_from_transaction` and `create_folder` take `devices`: the rule applies to those devices' requests only, from the moment it exists. Requests from the others go to the next matching rule or the real server. Make one rule per simulator with the same pattern.
+- `set_rule_devices` changes the devices of a rule or folder that is already there; `[]` means every device again. A folder's devices win over those of the rules in it.
+- Read one simulator's traffic with `device` in `list_transactions` or `wait_for_transactions`, and compare them with `summarize_traffic` and `group_by: device`. Check each simulator's `applied_rules` before you say it works.
+- A rule limited to devices never applies to a request that Lens sends: `replay_transaction` and `send_request` go past it to the next rule or the real server. Check it with the app's own traffic from that simulator.
+- A rule with `devices_note` in `list_rules` applies to nothing: its simulator was deleted, or it was limited on another Mac. Ask the user which device it is for before you choose.
+
 ## Sending requests
 
 - `replay_transaction` and `send_request` reach the network. The first time you reach a host, Lens asks the user to approve it; a denial or no answer within 60 seconds is an error. Tell the user you are waiting for their approval.
-- They apply the Space's rules by default, like traffic from the app would. Pass `apply_space_rules: false` only when you need the server's raw answer.
+- They apply the Space's rules by default, like traffic from the app would. Rules limited to devices are the exception: they never apply to these. Pass `apply_space_rules: false` only when you need the server's raw answer.
 - Requests Lens sends are marked as sent by Lens; filter them with `is-lens`.
 - A saved request can keep what its response gives it. Set its Save from Response rules with `save_request` (`save_from_response`: a variable's name, and a JSON path, a response header or a cookie to read it from), and every response sets that variable for `{{name}}` in later requests: a login request that keeps its token is one rule. `get_request` shows the rules, and `send_request` lists the names it set in `saved_variables`. The values never come back to you.
 - A call that repeats one the same client had just made (the same method, URL and body, while the first was still waiting or within 2 seconds of it; URLs that differ only by a cache-buster such as `_=` are the same) is marked as a duplicate: `summarize_traffic` counts them in `duplicates`, `is-duplicate` filters them, and `get_transaction` gives the first call's id in `duplicate_of`. A retry after a failed call is not one.
@@ -49,6 +61,7 @@ Work in this order, and stop at the step that answers the user.
 When the `lens` command is installed (Settings › MCP › Connect), it calls the same tools from Terminal or a script, with the same access as MCP clients:
 
 - `lens status`, `lens traffic --filter 'status>=400' --after <id>`, `lens rules list`, `lens rules enable <id>`, `lens rules disable <id>`.
+- `lens traffic --device 'iPhone 17 Pro'` shows one simulator's traffic; `lens rules devices <id> 'iPhone 17 Pro'` limits a rule or folder to it, and `lens rules devices <id> --any` opens it to every device again.
 - `lens rules export [--folder <id>] team.lensrules` saves rules to a file; `lens rules import team.lensrules` adds them, switched off.
 - `lens sessions list` and `lens sessions export [--session <id>] capture.har` save traffic as HAR (the live capture without `--session`).
 - `lens tool <name> '<arguments as JSON>'` calls any tool, and `lens tools` lists them. Add `--json` to get the tool's JSON instead of text.
@@ -71,6 +84,7 @@ Prefer the MCP tools when you have them; use `lens` when you only have a shell.
 | `create_map_local_from_transaction` | Mock a response based on a real capture |
 | `create_rule` | Create a Map Local, Rewrite or Breakpoint rule |
 | `set_rule_enabled` | Switch a rule or folder on or off |
+| `set_rule_devices` | Limit a rule or folder to some simulators or devices, or open it to all |
 | `delete_rule` | Remove a rule you created |
 | `set_breakpoints_armed` | Arm or disarm breakpoints |
 | `resolve_breakpoint` | Forward, edit or drop a paused item |
